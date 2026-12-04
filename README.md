@@ -20,7 +20,7 @@ Single-page storefront built with React, Vite, and React Router for COMP 4513 As
 - `src/components/Header.jsx`: Top navigation bar and live cart badge.
 - `src/components/Footer.jsx`: Footer links and GitHub repository link.
 - `src/components/AboutModal.jsx`: `<dialog>` modal with assignment info, tech used, repo link, and source/AI credits.
-- `src/pages/Home.jsx`: Landing view with hero section, category shortcuts, loading spinner/GIF, and featured items.
+- `src/pages/Home.jsx`: Landing view with hero section, category shortcuts, loading GIF, and featured items.
 - `src/pages/Browse.jsx`: Catalog view with `Set`-based categories, filter accordions, active filters, sorting, and pagination.
 - `src/pages/SingleProduct.jsx`: Product detail view with image modal, specs/reviews tabs, quantity input, and add-to-cart action.
 - `src/pages/Cart.jsx`: Cart items, delete confirmation `<dialog>`, destination/shipping/tax calculator, and checkout flow.
