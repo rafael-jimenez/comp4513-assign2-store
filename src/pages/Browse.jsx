@@ -1,140 +1,416 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+
+const ITEMS_PER_PAGE = 12;
+
+function formatCategoryLabel(slug) {
+  return String(slug || '')
+    .split('-')
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ');
+}
 
 function Browse({ onAddToCart }) {
   const location = useLocation();
-  const initialCategory = location.state?.selectedCategory || 'all';
+  const initialCategory = location.state?.selectedCategory || '';
 
   const [products, setProducts] = useState([]);
-  const [categories, setCategories] = useState([]);
-  const [selectedCategory, setSelectedCategory] = useState(initialCategory);
-  const [searchText, setSearchText] = useState('');
-  const [sortBy, setSortBy] = useState('title-asc');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  // Accordion open/closed states
+  const [openSections, setOpenSections] = useState({
+    name: true,
+    category: true,
+    rating: false,
+    price: false,
+  });
+
+  // Additive filter states
+  const [nameFilter, setNameFilter] = useState('');
+  const [selectedCategories, setSelectedCategories] = useState(
+    initialCategory ? [initialCategory] : []
+  );
+  const [minRating, setMinRating] = useState(0);
+  const [maxPrice, setMaxPrice] = useState('');
+
+  // Sort & pagination states
+  const [sortBy, setSortBy] = useState('name-asc');
+  const [currentPage, setCurrentPage] = useState(1);
+
   useEffect(() => {
     if (location.state?.selectedCategory) {
-      setSelectedCategory(location.state.selectedCategory);
+      setSelectedCategories([location.state.selectedCategory]);
+      setCurrentPage(1);
     }
   }, [location.state]);
 
   useEffect(() => {
-    async function loadData() {
+    async function loadProducts() {
       try {
         setLoading(true);
         setError('');
 
-        const [prodRes, catRes] = await Promise.all([
-          fetch('https://dummyjson.com/products?limit=0'),
-          fetch('https://dummyjson.com/products/categories'),
-        ]);
-
-        if (!prodRes.ok || !catRes.ok) {
-          throw new Error('Could not load products or categories.');
+        const res = await fetch('https://dummyjson.com/products?limit=100');
+        if (!res.ok) {
+          throw new Error('Could not load products.');
         }
 
-        const prodData = await prodRes.json();
-        const catData = await catRes.json();
-
-        setProducts(prodData.products || []);
-        setCategories(catData || []);
+        const data = await res.json();
+        setProducts(data.products || []);
       } catch (err) {
-        setError(err.message || 'Something went wrong.');
+        setError(err.message || 'Something went wrong loading products.');
       } finally {
         setLoading(false);
       }
     }
 
-    loadData();
+    loadProducts();
   }, []);
 
-  function handleResetFilters() {
-    setSelectedCategory('all');
-    setSearchText('');
-    setSortBy('title-asc');
+  // Build unique categories from fetched data using a Set
+  const categoryList = useMemo(() => {
+    const uniqueSlugs = new Set();
+    for (const item of products) {
+      if (item.category) {
+        uniqueSlugs.add(item.category);
+      }
+    }
+    return Array.from(uniqueSlugs).sort((a, b) =>
+      formatCategoryLabel(a).localeCompare(formatCategoryLabel(b))
+    );
+  }, [products]);
+
+  function toggleAccordion(sectionKey) {
+    setOpenSections((prev) => ({
+      ...prev,
+      [sectionKey]: !prev[sectionKey],
+    }));
   }
 
-  const filteredProducts = products
-    .filter((item) => {
-      if (selectedCategory !== 'all' && item.category !== selectedCategory) {
-        return false;
-      }
-      if (searchText.trim() !== '') {
-        const query = searchText.toLowerCase();
-        const matchesTitle = item.title.toLowerCase().includes(query);
-        const matchesBrand = (item.brand || '').toLowerCase().includes(query);
-        return matchesTitle || matchesBrand;
-      }
-      return true;
-    })
-    .sort((a, b) => {
-      if (sortBy === 'title-asc') return a.title.localeCompare(b.title);
-      if (sortBy === 'price-asc') return a.price - b.price;
-      if (sortBy === 'price-desc') return b.price - a.price;
-      if (sortBy === 'rating-desc') return b.rating - a.rating;
-      return 0;
-    });
+  function handleToggleCategory(slug) {
+    setSelectedCategories((prev) =>
+      prev.includes(slug) ? prev.filter((c) => c !== slug) : [...prev, slug]
+    );
+    setCurrentPage(1);
+  }
 
-  const hasActiveFilters = selectedCategory !== 'all' || searchText.trim() !== '';
+  function handleRatingPick(ratingValue) {
+    setMinRating((prev) => (prev === ratingValue ? 0 : ratingValue));
+    setCurrentPage(1);
+  }
+
+  function handleClearAll() {
+    setNameFilter('');
+    setSelectedCategories([]);
+    setMinRating(0);
+    setMaxPrice('');
+    setCurrentPage(1);
+  }
+
+  const parsedMaxPrice = maxPrice !== '' ? Number(maxPrice) : null;
+
+  const filteredAndSorted = useMemo(() => {
+    const query = nameFilter.trim().toLowerCase();
+
+    return products
+      .filter((item) => {
+        if (query && !item.title.toLowerCase().includes(query)) {
+          return false;
+        }
+        if (
+          selectedCategories.length > 0 &&
+          !selectedCategories.includes(item.category)
+        ) {
+          return false;
+        }
+        if (minRating > 0 && Number(item.rating) < minRating) {
+          return false;
+        }
+        if (
+          parsedMaxPrice !== null &&
+          !Number.isNaN(parsedMaxPrice) &&
+          parsedMaxPrice >= 0 &&
+          Number(item.price) > parsedMaxPrice
+        ) {
+          return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        if (sortBy === 'name-asc') {
+          return a.title.localeCompare(b.title);
+        }
+        if (sortBy === 'price-asc') {
+          return a.price - b.price;
+        }
+        if (sortBy === 'price-desc') {
+          return b.price - a.price;
+        }
+        if (sortBy === 'category-asc') {
+          const catCompare = formatCategoryLabel(a.category).localeCompare(
+            formatCategoryLabel(b.category)
+          );
+          return catCompare !== 0 ? catCompare : a.title.localeCompare(b.title);
+        }
+        return 0;
+      });
+  }, [
+    products,
+    nameFilter,
+    selectedCategories,
+    minRating,
+    parsedMaxPrice,
+    sortBy,
+  ]);
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredAndSorted.length / ITEMS_PER_PAGE)
+  );
+  const safePage = Math.min(currentPage, totalPages);
+  const startIndex = (safePage - 1) * ITEMS_PER_PAGE;
+  const visibleProducts = filteredAndSorted.slice(
+    startIndex,
+    startIndex + ITEMS_PER_PAGE
+  );
+
+  const hasActiveFilters =
+    nameFilter.trim() !== '' ||
+    selectedCategories.length > 0 ||
+    minRating > 0 ||
+    (parsedMaxPrice !== null && !Number.isNaN(parsedMaxPrice) && maxPrice !== '');
 
   return (
     <main className="page-container">
       <div className="page-top">
-        <h1>Browse Products</h1>
-        <p className="results-count">
-          Showing {filteredProducts.length} items
-        </p>
+        <div>
+          <h1>Browse Products</h1>
+          <p className="results-count">
+            {filteredAndSorted.length} matching item
+            {filteredAndSorted.length === 1 ? '' : 's'}
+          </p>
+        </div>
+
+        <div className="sort-control">
+          <label htmlFor="sort-select">Sort by:</label>
+          <select
+            id="sort-select"
+            value={sortBy}
+            onChange={(e) => {
+              setSortBy(e.target.value);
+              setCurrentPage(1);
+            }}
+          >
+            <option value="name-asc">Product Name (A–Z)</option>
+            <option value="price-asc">Price (Low to High)</option>
+            <option value="price-desc">Price (High to Low)</option>
+            <option value="category-asc">Category (A–Z)</option>
+          </select>
+        </div>
       </div>
 
+      {hasActiveFilters && (
+        <div className="active-filter-bar">
+          <span className="active-label">Active Filters:</span>
+
+          {nameFilter.trim() !== '' && (
+            <button
+              type="button"
+              className="filter-chip"
+              onClick={() => {
+                setNameFilter('');
+                setCurrentPage(1);
+              }}
+            >
+              Name: &ldquo;{nameFilter.trim()}&rdquo; ✕
+            </button>
+          )}
+
+          {selectedCategories.map((slug) => (
+            <button
+              key={slug}
+              type="button"
+              className="filter-chip"
+              onClick={() => handleToggleCategory(slug)}
+            >
+              Category: {formatCategoryLabel(slug)} ✕
+            </button>
+          ))}
+
+          {minRating > 0 && (
+            <button
+              type="button"
+              className="filter-chip"
+              onClick={() => {
+                setMinRating(0);
+                setCurrentPage(1);
+              }}
+            >
+              Rating: {minRating}★ &amp; up ✕
+            </button>
+          )}
+
+          {parsedMaxPrice !== null &&
+            !Number.isNaN(parsedMaxPrice) &&
+            maxPrice !== '' && (
+              <button
+                type="button"
+                className="filter-chip"
+                onClick={() => {
+                  setMaxPrice('');
+                  setCurrentPage(1);
+                }}
+              >
+                Max Price: ${parsedMaxPrice.toFixed(2)} ✕
+              </button>
+            )}
+
+          <button
+            type="button"
+            className="clear-all-btn"
+            onClick={handleClearAll}
+          >
+            Clear All
+          </button>
+        </div>
+      )}
+
       <div className="browse-layout">
-        <aside className="filter-sidebar">
-          <div className="filter-group">
-            <label htmlFor="search-input">Search</label>
-            <input
-              id="search-input"
-              type="text"
-              placeholder="Search title or brand..."
-              value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
-            />
+        <aside className="filter-sidebar" aria-label="Product Filters">
+          {/* 1. Name Accordion */}
+          <div className="accordion-item">
+            <button
+              type="button"
+              className="accordion-trigger"
+              aria-expanded={openSections.name}
+              onClick={() => toggleAccordion('name')}
+            >
+              <span>Name</span>
+              <span>{openSections.name ? '−' : '+'}</span>
+            </button>
+            {openSections.name && (
+              <div className="accordion-body">
+                <label htmlFor="name-filter-input" className="sr-label">
+                  Filter by product name
+                </label>
+                <input
+                  id="name-filter-input"
+                  type="text"
+                  placeholder="Type product name..."
+                  value={nameFilter}
+                  onChange={(e) => {
+                    setNameFilter(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                />
+              </div>
+            )}
           </div>
 
-          <div className="filter-group">
-            <label htmlFor="category-select">Category</label>
-            <select
-              id="category-select"
-              value={selectedCategory}
-              onChange={(e) => setSelectedCategory(e.target.value)}
+          {/* 2. Category Accordion */}
+          <div className="accordion-item">
+            <button
+              type="button"
+              className="accordion-trigger"
+              aria-expanded={openSections.category}
+              onClick={() => toggleAccordion('category')}
             >
-              <option value="all">All Categories</option>
-              {categories.map((cat) => (
-                <option key={cat.slug} value={cat.slug}>
-                  {cat.name}
-                </option>
-              ))}
-            </select>
+              <span>Category</span>
+              <span>{openSections.category ? '−' : '+'}</span>
+            </button>
+            {openSections.category && (
+              <div className="accordion-body category-checklist">
+                {categoryList.map((slug) => {
+                  const checked = selectedCategories.includes(slug);
+                  return (
+                    <label
+                      key={slug}
+                      className={`check-row ${checked ? 'is-selected' : ''}`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => handleToggleCategory(slug)}
+                      />
+                      <span>{formatCategoryLabel(slug)}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
-          <div className="filter-group">
-            <label htmlFor="sort-select">Sort By</label>
-            <select
-              id="sort-select"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
+          {/* 3. Rating Accordion */}
+          <div className="accordion-item">
+            <button
+              type="button"
+              className="accordion-trigger"
+              aria-expanded={openSections.rating}
+              onClick={() => toggleAccordion('rating')}
             >
-              <option value="title-asc">Title (A - Z)</option>
-              <option value="price-asc">Price (Low to High)</option>
-              <option value="price-desc">Price (High to Low)</option>
-              <option value="rating-desc">Rating (Highest)</option>
-            </select>
+              <span>Rating</span>
+              <span>{openSections.rating ? '−' : '+'}</span>
+            </button>
+            {openSections.rating && (
+              <div className="accordion-body rating-list">
+                {[5, 4, 3, 2, 1].map((stars) => {
+                  const active = minRating === stars;
+                  return (
+                    <button
+                      key={stars}
+                      type="button"
+                      className={`rating-option ${active ? 'is-selected' : ''}`}
+                      onClick={() => handleRatingPick(stars)}
+                    >
+                      <span className="star-glyphs">
+                        {'★'.repeat(stars)}
+                        {'☆'.repeat(5 - stars)}
+                      </span>
+                      <span>{stars}.0+</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* 4. Price Accordion */}
+          <div className="accordion-item">
+            <button
+              type="button"
+              className="accordion-trigger"
+              aria-expanded={openSections.price}
+              onClick={() => toggleAccordion('price')}
+            >
+              <span>Price</span>
+              <span>{openSections.price ? '−' : '+'}</span>
+            </button>
+            {openSections.price && (
+              <div className="accordion-body">
+                <label htmlFor="max-price-input">Max Price ($ USD)</label>
+                <input
+                  id="max-price-input"
+                  type="number"
+                  min="0"
+                  step="1"
+                  placeholder="e.g. 100"
+                  value={maxPrice}
+                  onChange={(e) => {
+                    setMaxPrice(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                />
+              </div>
+            )}
           </div>
 
           {hasActiveFilters && (
             <button
               type="button"
               className="secondary-btn full-btn"
-              onClick={handleResetFilters}
+              onClick={handleClearAll}
             >
               Clear All Filters
             </button>
@@ -142,84 +418,125 @@ function Browse({ onAddToCart }) {
         </aside>
 
         <section className="browse-results">
-          {hasActiveFilters && (
-            <div className="active-filters">
-              {selectedCategory !== 'all' && (
-                <button
-                  type="button"
-                  className="filter-chip"
-                  onClick={() => setSelectedCategory('all')}
-                >
-                  Category: {selectedCategory} ✕
-                </button>
-              )}
-              {searchText.trim() !== '' && (
-                <button
-                  type="button"
-                  className="filter-chip"
-                  onClick={() => setSearchText('')}
-                >
-                  Search: &ldquo;{searchText}&rdquo; ✕
-                </button>
-              )}
+          {loading && (
+            <div className="loading-panel" role="status" aria-live="polite">
+              <img
+                src="https://upload.wikimedia.org/wikipedia/commons/c/c7/Loading_2.gif"
+                alt="Loading catalog..."
+                className="loading-gif"
+              />
+              <p className="status-msg">Loading products...</p>
             </div>
           )}
 
-          {loading && <p className="status-msg">Loading catalog...</p>}
-          {error && <p className="error-msg">{error}</p>}
+          {!loading && error && <p className="error-msg">{error}</p>}
 
-          {!loading && !error && filteredProducts.length === 0 && (
+          {!loading && !error && filteredAndSorted.length === 0 && (
             <div className="empty-box">
-              <p>No products match your current filters.</p>
+              <p>No matching products found for your selected filters.</p>
               <button
                 type="button"
                 className="primary-btn"
-                onClick={handleResetFilters}
+                onClick={handleClearAll}
               >
-                Reset Filters
+                Reset All Filters
               </button>
             </div>
           )}
 
-          {!loading && !error && filteredProducts.length > 0 && (
-            <div className="product-grid">
-              {filteredProducts.map((item) => (
-                <div key={item.id} className="product-card">
-                  <Link to={`/product/${item.id}`} className="product-img-wrap">
-                    <img
-                      src={item.thumbnail}
-                      alt={item.title}
-                      className="product-img"
-                    />
-                  </Link>
-
-                  <div className="product-info">
-                    <span className="product-category">{item.category}</span>
-                    <Link to={`/product/${item.id}`} className="product-title">
-                      {item.title}
+          {!loading && !error && visibleProducts.length > 0 && (
+            <>
+              <div className="product-grid">
+                {visibleProducts.map((item) => (
+                  <div key={item.id} className="product-card">
+                    <Link to={`/product/${item.id}`} className="product-img-wrap">
+                      <img
+                        src={item.thumbnail}
+                        alt={item.title}
+                        className="product-img"
+                      />
                     </Link>
-                    <p className="product-meta">Rating: {item.rating} / 5</p>
-                    <p className="product-price">${item.price.toFixed(2)}</p>
+
+                    <div className="product-info">
+                      <span className="product-category">
+                        {formatCategoryLabel(item.category)}
+                      </span>
+                      <Link to={`/product/${item.id}`} className="product-title">
+                        {item.title}
+                      </Link>
+                      <p className="product-meta">
+                        {'★'.repeat(Math.round(item.rating || 0))}
+                        {'☆'.repeat(5 - Math.round(item.rating || 0))} (
+                        {item.rating})
+                      </p>
+                      <p className="product-price">
+                        ${Number(item.price).toFixed(2)}
+                      </p>
+                    </div>
+
+                    <div className="product-actions">
+                      <button
+                        type="button"
+                        className="primary-btn small-btn"
+                        onClick={() => onAddToCart(item, 1)}
+                      >
+                        Add to Cart
+                      </button>
+                      <Link
+                        to={`/product/${item.id}`}
+                        className="secondary-btn small-btn"
+                      >
+                        Details
+                      </Link>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {totalPages > 1 && (
+                <nav
+                  className="pagination-bar"
+                  aria-label="Catalog pagination"
+                >
+                  <button
+                    type="button"
+                    className="page-arrow-btn"
+                    disabled={safePage <= 1}
+                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  >
+                    ← Prev
+                  </button>
+
+                  <div className="page-numbers">
+                    {Array.from({ length: totalPages }, (_, idx) => idx + 1).map(
+                      (pageNum) => (
+                        <button
+                          key={pageNum}
+                          type="button"
+                          className={`page-num-btn ${
+                            pageNum === safePage ? 'is-current-page' : ''
+                          }`}
+                          onClick={() => setCurrentPage(pageNum)}
+                        >
+                          {pageNum}
+                        </button>
+                      )
+                    )}
                   </div>
 
-                  <div className="product-actions">
-                    <button
-                      type="button"
-                      className="primary-btn small-btn"
-                      onClick={() => onAddToCart(item, 1)}
-                    >
-                      Add to Cart
-                    </button>
-                    <Link
-                      to={`/product/${item.id}`}
-                      className="secondary-btn small-btn"
-                    >
-                      Details
-                    </Link>
-                  </div>
-                </div>
-              ))}
-            </div>
+                  <button
+                    type="button"
+                    className="page-arrow-btn"
+                    disabled={safePage >= totalPages}
+                    onClick={() =>
+                      setCurrentPage((p) => Math.min(totalPages, p + 1))
+                    }
+                  >
+                    Next →
+                  </button>
+                </nav>
+              )}
+            </>
           )}
         </section>
       </div>

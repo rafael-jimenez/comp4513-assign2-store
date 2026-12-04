@@ -1,16 +1,35 @@
-# React + Vite
+# COMP 4513 Assignment 2 – React Storefront
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Single-page storefront built with React, Vite, and React Router for COMP 4513 Assignment 2. It pulls product data from the DummyJSON API and supports browsing, filtering, sorting, pagination, viewing product specs and reviews, and managing a shopping cart saved in `localStorage`.
 
-Currently, two official plugins are available:
+## Features & Views
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **Header & Footer:** Shared across all views with navigation (`Home`, `Browse`, `About`, and `Cart` with live item count) and a link to the GitHub repository.
+- **Home:** Displays a hero banner, quick category links, and featured products loaded from `https://dummyjson.com/products?limit=100` with a loading animation while fetching.
+- **Browse:** Fetches up to 100 products, builds unique categories using a `Set`, and provides collapsible filter accordions for Name, Category, Rating, and Price. Filters stack together (`AND`), show active filter chips with a clear option, support sorting by Product Name (A–Z), Price, or Category, and paginate results.
+- **Single Product:** Shows breadcrumb navigation, main/gallery product images with a full-size `<dialog>` viewer on click, SKU, stock status, rating stars, tags, quantity selector, add-to-cart toast notification, and tabbed Specifications and scrollable Reviews.
+- **Shopping Cart:** Persists cart items in `localStorage`, disables shipping/checkout when empty, confirms item removal with a `<dialog>` modal, calculates shipping by destination (`Canada`, `United States`, `International`) and method (`Standard`, `Express`, `Priority`) with free shipping over `$500`, applies `5%` tax only for `Canada`, and shows a toast before returning to Home on checkout.
+- **About Modal:** Opens in a `<dialog>` with project details, stack used, GitHub link, and source/assistance credits.
 
-## React Compiler
+## Component Overview
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- `src/App.jsx`: Main router, `localStorage` cart state and helpers, and toast notifications.
+- `src/components/Header.jsx`: Top navigation bar and live cart badge.
+- `src/components/Footer.jsx`: Footer links and GitHub repository link.
+- `src/components/AboutModal.jsx`: `<dialog>` modal with assignment info, tech used, repo link, and source/AI credits.
+- `src/pages/Home.jsx`: Landing view with hero section, category shortcuts, loading spinner/GIF, and featured items.
+- `src/pages/Browse.jsx`: Catalog view with `Set`-based categories, filter accordions, active filters, sorting, and pagination.
+- `src/pages/SingleProduct.jsx`: Product detail view with image modal, specs/reviews tabs, quantity input, and add-to-cart action.
+- `src/pages/Cart.jsx`: Cart items, delete confirmation `<dialog>`, destination/shipping/tax calculator, and checkout flow.
 
-## Expanding the Oxlint configuration
+## Sources & Credits
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+- Product data and images come from the DummyJSON Products API (`https://dummyjson.com/docs/products`).
+- Some layout structure, React state/filter/cart logic, and CSS styles were put together with help from Gemini and reviewed/adjusted by me for this assignment.
+
+## Setup & Build
+
+```bash
+npm install
+npm run dev
+npm run build
