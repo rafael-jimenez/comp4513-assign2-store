@@ -3,6 +3,9 @@ import { Link, useLocation } from 'react-router-dom';
 
 const ITEMS_PER_PAGE = 12;
 
+/**
+ * Converts a hyphenated category slug into a human-readable title.
+ */
 function formatCategoryLabel(slug) {
   return String(slug || '')
     .split('-')
@@ -11,6 +14,11 @@ function formatCategoryLabel(slug) {
     .join(' ');
 }
 
+/**
+ * Catalog browse view supporting Set-derived categories, additive accordion
+ * filters (name, category, rating, max price), active filter chips, sorting,
+ * pagination, and adding items to the cart.
+ */
 function Browse({ onAddToCart }) {
   const location = useLocation();
   const initialCategory = location.state?.selectedCategory || '';
@@ -109,7 +117,13 @@ function Browse({ onAddToCart }) {
     setCurrentPage(1);
   }
 
-  const parsedMaxPrice = maxPrice !== '' ? Number(maxPrice) : null;
+  const trimmedMaxPrice = String(maxPrice ?? '').trim();
+  const numericMaxPrice = trimmedMaxPrice !== '' ? Number(trimmedMaxPrice) : null;
+  const hasValidMaxPrice =
+    numericMaxPrice !== null &&
+    !Number.isNaN(numericMaxPrice) &&
+    Number.isFinite(numericMaxPrice) &&
+    numericMaxPrice >= 0;
 
   const filteredAndSorted = useMemo(() => {
     const query = nameFilter.trim().toLowerCase();
@@ -128,12 +142,7 @@ function Browse({ onAddToCart }) {
         if (minRating > 0 && Number(item.rating) < minRating) {
           return false;
         }
-        if (
-          parsedMaxPrice !== null &&
-          !Number.isNaN(parsedMaxPrice) &&
-          parsedMaxPrice >= 0 &&
-          Number(item.price) > parsedMaxPrice
-        ) {
+        if (hasValidMaxPrice && Number(item.price) > numericMaxPrice) {
           return false;
         }
         return true;
@@ -161,7 +170,8 @@ function Browse({ onAddToCart }) {
     nameFilter,
     selectedCategories,
     minRating,
-    parsedMaxPrice,
+    hasValidMaxPrice,
+    numericMaxPrice,
     sortBy,
   ]);
 
@@ -180,7 +190,7 @@ function Browse({ onAddToCart }) {
     nameFilter.trim() !== '' ||
     selectedCategories.length > 0 ||
     minRating > 0 ||
-    (parsedMaxPrice !== null && !Number.isNaN(parsedMaxPrice) && maxPrice !== '');
+    hasValidMaxPrice;
 
   return (
     <main className="page-container">
@@ -252,20 +262,18 @@ function Browse({ onAddToCart }) {
             </button>
           )}
 
-          {parsedMaxPrice !== null &&
-            !Number.isNaN(parsedMaxPrice) &&
-            maxPrice !== '' && (
-              <button
-                type="button"
-                className="filter-chip"
-                onClick={() => {
-                  setMaxPrice('');
-                  setCurrentPage(1);
-                }}
-              >
-                Max Price: ${parsedMaxPrice.toFixed(2)} ✕
-              </button>
-            )}
+          {hasValidMaxPrice && (
+            <button
+              type="button"
+              className="filter-chip"
+              onClick={() => {
+                setMaxPrice('');
+                setCurrentPage(1);
+              }}
+            >
+              Max Price: ${numericMaxPrice.toFixed(2)} ✕
+            </button>
+          )}
 
           <button
             type="button"

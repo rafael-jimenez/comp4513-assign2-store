@@ -17,6 +17,11 @@ function formatReviewDate(dateString) {
   });
 }
 
+/**
+ * Displays full details for a single product fetched by route ID, including
+ * gallery selection, full-size image dialog, quantity picker with stock bounds,
+ * add-to-cart toast feedback, specifications tab, and scrollable reviews.
+ */
 function SingleProduct({ onAddToCart }) {
   const { id } = useParams();
   const imageDialogRef = useRef(null);
@@ -74,6 +79,9 @@ function SingleProduct({ onAddToCart }) {
     if (!product) return;
     onAddToCart(product, quantity);
   }
+
+  const maxQuantity =
+    product && Number(product.stock) > 0 ? Number(product.stock) : 99;
 
   const dims = product?.dimensions;
   const formattedDimensions = dims
@@ -201,11 +209,16 @@ function SingleProduct({ onAddToCart }) {
                   id="qty-input"
                   type="number"
                   min="1"
-                  max={product.stock > 0 ? product.stock : 99}
+                  max={maxQuantity}
                   value={quantity}
                   onChange={(e) => {
-                    const val = parseInt(e.target.value, 10);
-                    setQuantity(Number.isNaN(val) || val < 1 ? 1 : val);
+                    const raw = parseInt(e.target.value, 10);
+                    if (Number.isNaN(raw)) {
+                      setQuantity(1);
+                      return;
+                    }
+                    const clamped = Math.max(1, Math.min(maxQuantity, raw));
+                    setQuantity(clamped);
                   }}
                 />
               </div>

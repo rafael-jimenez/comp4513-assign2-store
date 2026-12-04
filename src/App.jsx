@@ -10,6 +10,10 @@ import Cart from './pages/Cart';
 
 const STORAGE_KEY = 'comp4513_store_cart_v1';
 
+/**
+ * Manages shared application state including localStorage cart persistence,
+ * About dialog visibility, toast notifications, and route views.
+ */
 function StorefrontApp() {
   const navigate = useNavigate();
 
@@ -97,8 +101,10 @@ function StorefrontApp() {
 
   function handleCheckout() {
     setCart([]);
-    showToast('Order placed! Thanks for shopping.', 'success');
     navigate('/');
+    setTimeout(() => {
+      showToast('Order placed! Thanks for shopping.', 'success');
+    }, 0);
   }
 
   const totalCartItems = cart.reduce((sum, item) => sum + item.quantity, 0);
@@ -154,6 +160,9 @@ function StorefrontApp() {
   );
 }
 
+/**
+ * Root router wrapper for the storefront SPA.
+ */
 function App() {
   return (
     <BrowserRouter>
